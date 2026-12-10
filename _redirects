@@ -1,0 +1,6 @@
+# Cloudflare Pages redirects (GitHub Pages uses the stub HTML files instead)
+/cv.html            /about.html            301
+/artworks.html      /projects.html         301
+/cn/cv.html         /cn/about.html         301
+/cn/artworks.html   /cn/projects.html      301
+/cn/project/*       /project/:splat        301
