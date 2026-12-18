@@ -60,4 +60,8 @@ Cloudflare 生效；GitHub Pages 会忽略它们，不影响功能。
   以后如果要传更大的视频，建议先压到 25 MB 以下。
 - `images/` 里的图片不要直接替换成更大的版本；新增图片尽量控制在 300 KB 以内，
   并使用 `sips` 或 `cwebp` 之类的工具先压缩。
-- 改了内容后 `node tools/build.mjs` 会重新生成 `sitemap.xml`（`lastmod` 取文件时间）。
+- 改了内容后 `node tools/build.mjs` 会重新生成 `sitemap.xml`：`lastmod` 取该文件**最后一次 git 提交的日期**
+  （文件有未提交改动时取当天，不在 git 仓库里时退回文件 mtime）；不含 `changefreq` / `priority`
+  （Google 直接忽略）；`cn/index.html` 输出为规范地址 `cn/`；中英成对页面带 `xhtml:link` hreflang 注解。
+- 构建结束会校验所有本地引用（图片 / PDF / 链接），有缺失会列出来并以非零退出码结束。
+  目前 `content/site.mjs` 里不再引用已删除的 Daonomy I/II PDF（历史里可恢复）。

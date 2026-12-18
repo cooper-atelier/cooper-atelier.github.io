@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, copyFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { site, nav, ui, home, projects, residencyVideo, news, bio, research } from '../content/site.mjs';
@@ -1049,17 +1050,65 @@ if (!existsSync(verify)) {
 write('.nojekyll', '');
 write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${DOMAIN}/sitemap.xml\n`);
 
-const sitemapPriority = (u) =>
-  u === 'index.html' ? '1.0' : /^(cn\/)?(projects|research|about)\.html$/.test(u) ? '0.8' : u.startsWith('project/cosmos/') ? '0.5' : '0.7';
-const sitemapUrls = ['index.html', 'projects.html', 'research.html', 'about.html', 'cn/index.html', 'cn/projects.html', 'cn/research.html', 'cn/about.html', ...pagesForSitemap]
-  .map((u) => {
-    const abs = join(ROOT, u);
-    const lastmod = existsSync(abs) ? statSync(abs).mtime.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
-    const loc = u === 'index.html' ? `${DOMAIN}/` : `${DOMAIN}/${u}`;
-    return `  <url><loc>${loc}</loc><lastmod>${lastmod}</lastmod><changefreq>${u === 'index.html' ? 'weekly' : 'monthly'}</changefreq><priority>${sitemapPriority(u)}</priority></url>`;
-  })
-  .join('\n');
-write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls}\n</urlset>\n`);
+// --- sitemap.xml -------------------------------------------------------------
+// Notes on why it looks like this (Google ignores changefreq/priority, and a
+// lastmod that is identical on every URL gets discarded as untrustworthy):
+//   * no <changefreq> / <priority> — ignored by Google, pure noise;
+//   * <lastmod> = date of the last commit that touched the generated file
+//     (falls back to today only when the file has uncommitted changes, and to
+//     the file mtime outside a git checkout);
+//   * <loc> always uses the canonical form, so `cn/index.html` is emitted as
+//     `cn/` to match the canonical / hreflang target declared in the page;
+//   * translated pairs carry xhtml:link alternates (en / zh-Hans / x-default).
+function sitemapLastmod(rel) {
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    const dirty = execFileSync('git', ['status', '--porcelain', '--', rel], { cwd: ROOT, encoding: 'utf8' }).trim();
+    if (dirty) return today;
+    const dated = execFileSync('git', ['log', '-1', '--format=%cs', '--', rel], { cwd: ROOT, encoding: 'utf8' }).trim();
+    if (dated) return dated;
+  } catch {
+    /* not a git checkout — fall through to the file mtime */
+  }
+  const abs = join(ROOT, rel);
+  return existsSync(abs) ? statSync(abs).mtime.toISOString().slice(0, 10) : today;
+}
+
+// canonical path (relative to DOMAIN, no leading slash) → source file
+const sitemapSource = new Map([
+  ['', 'index.html'],
+  ['projects.html', 'projects.html'],
+  ['research.html', 'research.html'],
+  ['about.html', 'about.html'],
+  ['cn/', 'cn/index.html'],
+  ['cn/projects.html', 'cn/projects.html'],
+  ['cn/research.html', 'cn/research.html'],
+  ['cn/about.html', 'cn/about.html'],
+  ...pagesForSitemap.map((f) => [f, f]),
+]);
+
+const alternatesFor = new Map([
+  ['', 'cn/'], ['projects.html', 'cn/projects.html'], ['research.html', 'cn/research.html'], ['about.html', 'cn/about.html'],
+].flatMap(([en, zh]) => [[en, { en, zh }], [zh, { en, zh }]]));
+
+const sitemapEntries = [...sitemapSource.entries()].map(([loc, file]) => {
+  const url = `${DOMAIN}/${loc}`;
+  const lines = [`    <loc>${url}</loc>`, `    <lastmod>${sitemapLastmod(file)}</lastmod>`];
+  const alt = alternatesFor.get(loc);
+  if (alt) {
+    lines.push(
+      `    <xhtml:link rel="alternate" hreflang="en" href="${DOMAIN}/${alt.en}"/>`,
+      `    <xhtml:link rel="alternate" hreflang="zh-Hans" href="${DOMAIN}/${alt.zh}"/>`,
+      `    <xhtml:link rel="alternate" hreflang="x-default" href="${DOMAIN}/${alt.en}"/>`,
+    );
+  }
+  return `  <url>\n${lines.join('\n')}\n  </url>`;
+});
+
+write(
+  'sitemap.xml',
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${sitemapEntries.join('\n')}\n</urlset>\n`,
+);
 
 write('_headers', `# Cloudflare Pages headers (ignored by GitHub Pages)
 /*

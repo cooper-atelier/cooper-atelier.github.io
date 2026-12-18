@@ -591,7 +591,6 @@ export const research = {
       },
       links: [
         { label: { en: 'PhilArchive', zh: 'PhilArchive' }, url: 'https://philarchive.org/rec/GAODIH-2' },
-        { label: { en: 'Download', zh: '下载' }, url: 'files/DaonomyI.pdf' },
       ],
     },
     {
@@ -604,7 +603,6 @@ export const research = {
       },
       links: [
         { label: { en: 'PhilArchive', zh: 'PhilArchive' }, url: 'https://philarchive.org/rec/GAODIT' },
-        { label: { en: 'Download', zh: '下载' }, url: 'files/DaonomyII.pdf' },
       ],
     },
     {
